@@ -1,5 +1,4 @@
 import api from "../api";
-import { DEMO_FLIGHTS } from '../data/demoFlights';
 import { getCachedFlightRisk } from "./flightRiskCache.js";
 
 /**
@@ -17,11 +16,6 @@ export const USE_DEMO_DATA = import.meta.env.VITE_USE_DEMO_DATA === 'true';
 // Create configured Axios instance
 export const apiClient = api;
 
-// In-memory demo state store to support dynamic updates (approvals, simulations) during demo sessions
-let localFlightsState = JSON.parse(JSON.stringify(DEMO_FLIGHTS));
-
-// Helper for simulated network delay in demo mode (enhances realistic UX testing)
-const demoDelay = (ms = 250) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Fetch all flights for the priority board and search index
@@ -321,15 +315,6 @@ export const simulateFlightImpact = async (
  * Endpoint: GET /flights/{flightNumber}/recommendation
  */
 export const getFlightRecommendation = async (flightNumber) => {
-  if (USE_DEMO_DATA) {
-    await demoDelay(200);
-    const flight = localFlightsState.find(
-      (f) => f.flightNumber.toLowerCase() === flightNumber.toLowerCase()
-    );
-    if (!flight) throw new Error(`Flight ${flightNumber} not found`);
-    return flight.recommendation;
-  }
-
   try {
     const response = await apiClient.get(
       `/flights/${encodeURIComponent(flightNumber)}/recommendation`
@@ -346,41 +331,10 @@ export const getFlightRecommendation = async (flightNumber) => {
  * Endpoint: POST /flights/{flightNumber}/approve
  * Body: { approvedBy: string }
  */
-export const approveDecision = async (flightNumber, approvedBy = 'Operations Dispatcher') => {
-  if (USE_DEMO_DATA) {
-    await demoDelay(350);
-    const flightIndex = localFlightsState.findIndex(
-      (f) => f.flightNumber.toLowerCase() === flightNumber.toLowerCase()
-    );
-    if (flightIndex === -1) throw new Error(`Flight ${flightNumber} not found`);
-
-    const now = new Date().toISOString();
-    localFlightsState[flightIndex].recommendation = {
-      ...localFlightsState[flightIndex].recommendation,
-      status: 'APPROVED',
-      approvedBy,
-      timestamp: now
-    };
-
-    // Reflect approval in agent workflow
-    if (Array.isArray(localFlightsState[flightIndex].agentWorkflow)) {
-      const lastWorkflow = localFlightsState[flightIndex].agentWorkflow[localFlightsState[flightIndex].agentWorkflow.length - 1];
-      if (lastWorkflow) {
-        lastWorkflow.status = 'COMPLETED';
-        lastWorkflow.detail = `Approved by ${approvedBy} at ${now.substring(11, 19)} UTC`;
-      }
-    }
-
-    return {
-      success: true,
-      message: `Recommendation for ${flightNumber} successfully approved.`,
-      flightNumber,
-      approvedBy,
-      status: 'APPROVED',
-      timestamp: now
-    };
-  }
-
+export const approveDecision = async (
+  flightNumber,
+  approvedBy = 'Operations Dispatcher'
+) => {
   try {
     const response = await apiClient.post(
       `/flights/${encodeURIComponent(flightNumber)}/approve`,
@@ -398,32 +352,10 @@ export const approveDecision = async (flightNumber, approvedBy = 'Operations Dis
  * Endpoint: POST /flights/{flightNumber}/review
  * Body: { reviewedBy: string }
  */
-export const reviewDecision = async (flightNumber, reviewedBy = 'Senior Operations Lead') => {
-  if (USE_DEMO_DATA) {
-    await demoDelay(350);
-    const flightIndex = localFlightsState.findIndex(
-      (f) => f.flightNumber.toLowerCase() === flightNumber.toLowerCase()
-    );
-    if (flightIndex === -1) throw new Error(`Flight ${flightNumber} not found`);
-
-    const now = new Date().toISOString();
-    localFlightsState[flightIndex].recommendation = {
-      ...localFlightsState[flightIndex].recommendation,
-      status: 'REVIEW_REQUESTED',
-      reviewedBy,
-      timestamp: now
-    };
-
-    return {
-      success: true,
-      message: `Decision review requested for flight ${flightNumber}. Escrow notification sent.`,
-      flightNumber,
-      reviewedBy,
-      status: 'REVIEW_REQUESTED',
-      timestamp: now
-    };
-  }
-
+export const reviewDecision = async (
+  flightNumber,
+  reviewedBy = 'Senior Operations Lead'
+) => {
   try {
     const response = await apiClient.post(
       `/flights/${encodeURIComponent(flightNumber)}/review`,
@@ -435,7 +367,6 @@ export const reviewDecision = async (flightNumber, reviewedBy = 'Senior Operatio
     throw error;
   }
 };
-
 // ============================================================
 // GET FLIGHT DEPENDENCIES FROM FASTAPI
 // ============================================================
